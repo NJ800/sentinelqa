@@ -1,0 +1,19 @@
+fastapi==0.136.0
+uvicorn==0.44.0
+python-multipart==0.0.26
+email-validator==2.3.0
+motor==3.7.1
+pymongo==4.16.0
+PyJWT==2.12.1
+bcrypt==5.0.0
+python-dotenv==1.2.2
+pydantic==2.13.2
+pydantic-settings==2.13.1
+httpx==0.28.1
+# ML risk model (model/model.pkl) was trained with these exact versions
+scikit-learn==1.8.0
+xgboost==3.2.0
+pandas==3.0.2
+numpy==2.4.4
+scipy==1.17.1
+joblib==1.5.3

@@ -1,0 +1,18 @@
+# secrets
+.env
+.env.*
+!.env.example
+backend/groq_key_tester.py
+
+# python
+venv/
+.venv/
+backend/venv/
+__pycache__/
+*.pyc
+
+# node
+node_modules/
+dist/
+
+.vscode/
