@@ -4,9 +4,9 @@ from models import QARequest, QAResponse, TestRun, PRFetchRequest, PRFetchRespon
 import httpx
 import random
 import json
-from bson.objectid import ObjectId
+import uuid
 from auth import get_current_user
-from database import get_database
+from database import get_pool
 from services.ai_agent import generate_qa_analysis, generate_chat_response
 from api.risk import load_model
 import pandas as pd
@@ -107,9 +107,8 @@ async def run_qa_analysis(request: QARequest, current_user: Any = Depends(get_cu
     all_tests = response.test_cases + response.edge_cases + response.negative_cases
     
     # 4. Save to History
-    db = get_database()
     test_run_data = TestRun(
-        user_id=str(current_user["_id"]),
+        user_id=current_user["id"],
         user_story=request.content if request.input_type == 'story' else "",
         code_changes=request.content if request.input_type == 'pr' else "",
         risk_score=response.risk_score,
@@ -123,22 +122,41 @@ async def run_qa_analysis(request: QARequest, current_user: Any = Depends(get_cu
         bug_predictions=response.bug_predictions
     )
     
-    await db.test_runs.insert_one(test_run_data.model_dump(exclude={"id"}))
-    
+    r = test_run_data
+    await get_pool().execute(
+        """
+        INSERT INTO test_runs (user_id, user_story, code_changes, risk_score, priority,
+            test_cases, edge_cases, negative_cases, recommendations, impacted_modules,
+            bug_predictions, ai_explanation)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+        """,
+        uuid.UUID(r.user_id), r.user_story, r.code_changes, r.risk_score, r.priority,
+        r.test_cases, r.edge_cases, r.negative_cases, r.recommendations, r.impacted_modules,
+        r.bug_predictions, r.ai_explanation,
+    )
+
     return response
+
+
+def _run_to_json(row) -> dict:
+    run = dict(row)
+    run["id"] = str(run["id"])
+    run["user_id"] = str(run["user_id"])
+    return run
+
 
 @router.get("/history")
 async def get_runs_history(current_user: Any = Depends(get_current_user)):
-    db = get_database()
-    cursor = db.test_runs.find({"user_id": str(current_user["_id"])}).sort("timestamp", -1)
-    runs = await cursor.to_list(length=100)
-    
-    # Format ids for JSON serialization
-    for run in runs:
-        run["id"] = str(run["_id"])
-        del run["_id"]
-        
-    return runs
+    rows = await get_pool().fetch(
+        """
+        SELECT * FROM test_runs
+        WHERE user_id = $1
+        ORDER BY "timestamp" DESC
+        LIMIT 100
+        """,
+        uuid.UUID(current_user["id"]),
+    )
+    return [_run_to_json(r) for r in rows]
 
 @router.post("/fetch-pr", response_model=PRFetchResponse)
 async def fetch_pr_details(request: PRFetchRequest):
@@ -238,14 +256,15 @@ async def simulate_execution(request: SimulateRequest, current_user: Any = Depen
 
 @router.get("/download-report")
 async def download_report(run_id: str, current_user: Any = Depends(get_current_user)):
-    db = get_database()
-    if not ObjectId.is_valid(run_id):
+    try:
+        run_uuid = uuid.UUID(run_id)
+    except ValueError:
         raise HTTPException(status_code=400, detail="Invalid run id.")
-    run = await db.test_runs.find_one({"_id": ObjectId(run_id), "user_id": str(current_user["_id"])})
-    if not run:
+    row = await get_pool().fetchrow(
+        "SELECT * FROM test_runs WHERE id = $1 AND user_id = $2",
+        run_uuid, uuid.UUID(current_user["id"]),
+    )
+    if not row:
         raise HTTPException(status_code=404, detail="Run not found.")
-        
-    run["id"] = str(run["_id"])
-    del run["_id"]
-    
-    return run
+
+    return _run_to_json(row)

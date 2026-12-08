@@ -1,8 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException, status
-from typing import List, Any
+from typing import Any
 from auth import get_current_user
-from database import get_database
-from models import QAResponse # used implicitly for counts if needed
+from database import get_pool
 
 router = APIRouter()
 
@@ -16,16 +15,15 @@ async def get_admin_user(current_user: Any = Depends(get_current_user)):
 
 @router.get("/users")
 async def get_all_users(admin_user: Any = Depends(get_admin_user)):
-    db = get_database()
-    # Fetch all users
-    users_cursor = db.users.find({}, {"password": 0})
-    users = await users_cursor.to_list(length=1000)
-    
-    # Calculate run counts
-    for user in users:
-        user["id"] = str(user["_id"])
-        del user["_id"]
-        run_count = await db.test_runs.count_documents({"user_id": user["id"]})
-        user["total_runs"] = run_count
-        
-    return users
+    # One query with the run count per user (no password column)
+    rows = await get_pool().fetch(
+        """
+        SELECT u.id, u.email, u.name, u.role, count(r.id)::int AS total_runs
+        FROM users u
+        LEFT JOIN test_runs r ON r.user_id = u.id
+        GROUP BY u.id
+        ORDER BY u.created_at
+        LIMIT 1000
+        """
+    )
+    return [{**dict(r), "id": str(r["id"])} for r in rows]

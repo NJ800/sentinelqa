@@ -5,7 +5,7 @@ from dotenv import load_dotenv
 import bcrypt
 from fastapi import Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordBearer
-from database import get_database
+from database import get_pool
 
 load_dotenv()
 
@@ -50,9 +50,12 @@ async def get_current_user(token: str = Depends(oauth2_scheme)):
     except jwt.PyJWTError: # Fallback for older versions
         raise credentials_exception
 
-    db = get_database()
-    user = await db.users.find_one({"email": email})
-    if user is None:
+    row = await get_pool().fetchrow(
+        "SELECT id, email, name, role FROM users WHERE email = $1", email
+    )
+    if row is None:
         raise credentials_exception
-        
+
+    user = dict(row)
+    user["id"] = str(user["id"])
     return user

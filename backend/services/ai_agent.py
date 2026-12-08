@@ -3,7 +3,7 @@ import json
 import asyncio
 import httpx
 from dotenv import load_dotenv
-from database import get_database
+from database import get_pool
 
 load_dotenv(override=True)
 
@@ -68,14 +68,15 @@ async def generate_qa_analysis(input_type: str, content: str, historical_data: s
     Uses Gemini to analyze the PR/User Story and generate a structured JSON test matrix.
     Incorporates Self-Learning by automatically fetching past test runs to see if modules had high risk historically.
     """
-    db = get_database()
-    past_runs = await db.test_runs.find().sort("timestamp", -1).to_list(length=20)
+    past_runs = await get_pool().fetch(
+        'SELECT risk_score, impacted_modules FROM test_runs ORDER BY "timestamp" DESC LIMIT 20'
+    )
 
     # Simple heuristic self-learning:
     # Scan recent runs for high-risk flags and feed them as dynamic context.
     self_learning_context = ""
     if past_runs:
-        historical_high_risks = [r.get('impacted_modules', []) for r in past_runs if r.get('risk_score', 0) > 70]
+        historical_high_risks = [r['impacted_modules'] or [] for r in past_runs if (r['risk_score'] or 0) > 70]
         # Skip placeholder modules saved when the AI call failed
         flattened_modules = [item for sublist in historical_high_risks for item in sublist if item != "Mock Fallback Core"]
         if flattened_modules:

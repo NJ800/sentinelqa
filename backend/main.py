@@ -1,17 +1,17 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from database import connect_to_mongo, close_mongo_connection
+from database import connect_db, close_db
 from routers import auth, qa, admin
 from api import risk
 from contextlib import asynccontextmanager
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    # Startup
-    await connect_to_mongo()
+    # Startup: apply schema migrations, open the Neon connection pool
+    await connect_db()
     yield
     # Shutdown
-    await close_mongo_connection()
+    await close_db()
 
 app = FastAPI(
     title="SentinelQA API",
