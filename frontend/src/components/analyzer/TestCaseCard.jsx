@@ -14,7 +14,7 @@ function categoryBadge(c) {
   return 'badge-amber';
 }
 
-export default function TestCaseCard({ testCase, index }) {
+export default function TestCaseCard({ testCase }) {
   const [expanded, setExpanded] = useState(false);
 
   return (

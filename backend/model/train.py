@@ -118,7 +118,6 @@ def main():
     
     # Feature Importance Visualization (Console)
     print("\n--- Feature Importance ---")
-    scaler = best_model.named_steps['scaler']
     if 'rf' in best_model.named_steps:
         estimator = best_model.named_steps['rf']
     else:

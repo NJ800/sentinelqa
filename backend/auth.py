@@ -45,10 +45,8 @@ async def get_current_user(token: str = Depends(oauth2_scheme)):
         email: str = payload.get("sub")
         if email is None:
             raise credentials_exception
-    except jwt.exceptions.InvalidTokenError:
-        raise credentials_exception
-    except jwt.PyJWTError: # Fallback for older versions
-        raise credentials_exception
+    except jwt.PyJWTError:  # covers expired/invalid tokens
+        raise credentials_exception from None
 
     row = await get_pool().fetchrow(
         "SELECT id, email, name, role FROM users WHERE email = $1", email

@@ -1,5 +1,5 @@
-from fastapi import APIRouter, Depends, HTTPException, status
-from typing import List, Any
+from fastapi import APIRouter, Depends, HTTPException
+from typing import Any
 from models import QARequest, QAResponse, TestRun, PRFetchRequest, PRFetchResponse, ChatRequest, ChatResponse, SimulateRequest, SimulateResponse
 import httpx
 import random
@@ -102,9 +102,6 @@ async def run_qa_analysis(request: QARequest, current_user: Any = Depends(get_cu
 
     # 3. Package The Results (normalize LLM output so a slightly off JSON doesn't 500)
     response = QAResponse(**normalize_analysis(analysis_result))
-    
-    # Flatten tests for backward compatible UI or raw DB
-    all_tests = response.test_cases + response.edge_cases + response.negative_cases
     
     # 4. Save to History
     test_run_data = TestRun(
@@ -213,10 +210,10 @@ async def fetch_pr_details(request: PRFetchRequest):
                     diff = diff_res_fallback.text
                 else:
                     raise HTTPException(status_code=400, detail="Could not fetch PR diff")
+        except HTTPException:
+            raise
         except Exception as e:
-            if isinstance(e, HTTPException):
-                raise e
-            raise HTTPException(status_code=500, detail=f"Error fetching diff: {str(e)}")
+            raise HTTPException(status_code=500, detail=f"Error fetching diff: {str(e)}") from e
             
     return PRFetchResponse(title=title, diff=diff)
 
@@ -235,8 +232,10 @@ async def simulate_execution(request: SimulateRequest, current_user: Any = Depen
     
     for tc in request.test_cases:
         chance = base_fail_chance
-        if tc.category == "Negative": chance += 0.1
-        if hasattr(tc, 'priority') and tc.priority == "High": chance += 0.1
+        if tc.category == "Negative":
+            chance += 0.1
+        if tc.priority == "High":
+            chance += 0.1
         
         if random.random() < chance:
             failed += 1
@@ -259,7 +258,7 @@ async def download_report(run_id: str, current_user: Any = Depends(get_current_u
     try:
         run_uuid = uuid.UUID(run_id)
     except ValueError:
-        raise HTTPException(status_code=400, detail="Invalid run id.")
+        raise HTTPException(status_code=400, detail="Invalid run id.") from None
     row = await get_pool().fetchrow(
         "SELECT * FROM test_runs WHERE id = $1 AND user_id = $2",
         run_uuid, uuid.UUID(current_user["id"]),

@@ -43,7 +43,7 @@ async def _gemini(system: str, user: str, json_mode: bool = False, temperature: 
     try:
         parts = data["candidates"][0]["content"]["parts"]
     except (KeyError, IndexError):
-        raise RuntimeError(f"Gemini returned no content: {json.dumps(data)[:300]}")
+        raise RuntimeError(f"Gemini returned no content: {json.dumps(data)[:300]}") from None
     return "".join(p.get("text", "") for p in parts)
 
 

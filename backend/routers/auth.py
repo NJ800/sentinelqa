@@ -27,7 +27,7 @@ async def signup(user: UserCreate):
         raise HTTPException(
             status_code=400,
             detail="Email already registered"
-        )
+        ) from None
 
     return UserResponse(
         id=str(row["id"]),

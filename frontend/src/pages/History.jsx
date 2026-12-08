@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Clock, Download, RefreshCw, ChevronDown, ChevronUp } from 'lucide-react';
-import { getHistory, downloadReport } from '../api/qa';
+import { getHistory } from '../api/qa';
 import { Link } from 'react-router-dom';
 
 function getRiskBadge(score) {
@@ -37,7 +37,7 @@ export default function History() {
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `sentinel-report-${run.id || Date.now()}.json`;
+      a.download = `sentinel-report-${run.id || 'run'}.json`;
       a.click();
       URL.revokeObjectURL(url);
     } catch {
